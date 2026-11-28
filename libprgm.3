@@ -1,0 +1,266 @@
+.TH LIBPRGM 3 "November 2026" "libprgm 0.1.0" "Library Functions Manual"
+.SH NAME
+libprgm \- plain project workspace, instance, and plugin management library
+.SH SYNOPSIS
+.B #include <prgm.h>
+.PP
+Link with \fB\-lprgm\fR (or \fBpkg-config \-\-cflags \-\-libs prgm\fR).
+.PP
+.BI "prgm_ctx_t *prgm_ctx_new(void);"
+.br
+.BI "prgm_ctx_t *prgm_ctx_open(const char *" root_dir ");"
+.br
+.BI "prgm_ctx_t *prgm_ctx_open_instance(const char *" instance_name ");"
+.br
+.BI "int prgm_ctx_set_root(prgm_ctx_t *" ctx ", const char *" root_dir ");"
+.br
+.BI "int prgm_ctx_set_instance(prgm_ctx_t *" ctx ", const char *" instance_name ");"
+.br
+.BI "const char *prgm_ctx_root(const prgm_ctx_t *" ctx ");"
+.br
+.BI "void prgm_ctx_free(prgm_ctx_t *" ctx ");"
+.PP
+.BI "int prgm_instance_register(const char *" name ", const char *" root_dir ");"
+.br
+.BI "int prgm_instance_unregister(const char *" name ");"
+.br
+.BI "int prgm_instance_list(prgm_instance_t **" out_items ", size_t *" out_count ");"
+.br
+.BI "void prgm_instance_list_free(prgm_instance_t *" items ", size_t " count ");"
+.PP
+.BI "int prgm_project_create(prgm_ctx_t *" ctx ", const char *" name ");"
+.br
+.BI "int prgm_project_exists(prgm_ctx_t *" ctx ", const char *" name ");"
+.br
+.BI "int prgm_project_resolve(prgm_ctx_t *" ctx ", const char *" name ", char *" out_path ", size_t " max_len ");"
+.br
+.BI "int prgm_project_remove(prgm_ctx_t *" ctx ", const char *" name ");"
+.br
+.BI "int prgm_project_list(prgm_ctx_t *" ctx ", char ***" out_names ", size_t *" out_count ");"
+.br
+.BI "void prgm_project_list_free(char **" names ", size_t " count ");"
+.PP
+.BI "prgm_ops_t *prgm_ctx_ops(prgm_ctx_t *" ctx ");"
+.br
+.BI "const prgm_ops_t *prgm_ops_defaults(void);"
+.br
+.BI "const prgm_cmd_t *prgm_cmd_find(const prgm_ctx_t *" ctx ", const char *" name ");"
+.br
+.BI "int prgm_cmd_dispatch(prgm_ctx_t *" ctx ", const char *" name ", int " argc ", char **" argv ");"
+.br
+.BI "size_t prgm_cmd_count(const prgm_ctx_t *" ctx ");"
+.br
+.BI "const prgm_cmd_t *prgm_cmd_at(const prgm_ctx_t *" ctx ", size_t " index ");"
+.PP
+.BI "int prgm_plugin_register(prgm_ctx_t *" ctx ", const prgm_plugin_desc_t *" desc ");"
+.br
+.BI "int prgm_plugin_load(prgm_ctx_t *" ctx ", const char *" path ", unsigned int " flags ");"
+.br
+.BI "int prgm_plugin_load_dir(prgm_ctx_t *" ctx ", const char *" dir_path ", unsigned int " flags ");"
+.br
+.BI "int prgm_plugin_load_dirs(prgm_ctx_t *" ctx ", const char *const *" dirs ", size_t " dir_count ", unsigned int " flags ");"
+.br
+.BI "int prgm_plugin_unload(prgm_ctx_t *" ctx ", const char *" name ");"
+.br
+.BI "size_t prgm_plugin_count(const prgm_ctx_t *" ctx ");"
+.br
+.BI "const prgm_plugin_desc_t *prgm_plugin_at(const prgm_ctx_t *" ctx ", size_t " index ");"
+.br
+.BI "const prgm_plugin_desc_t *prgm_plugin_find(const prgm_ctx_t *" ctx ", const char *" name ");"
+.PP
+.BI "int meta_save(const char *" filepath ", uint32_t " meta ");"
+.br
+.BI "bool meta_load(const char *" filepath ", uint32_t *" out_meta ");"
+.br
+.BI "int meta_delete(const char *" filepath ");"
+.PP
+.BI "unsigned int prgm_abi_version(void);"
+.br
+.BI "const char *prgm_strerror(int " errcode ");"
+.br
+.BI "const char *prgm_ctx_last_error(const prgm_ctx_t *" ctx ");"
+.SH DESCRIPTION
+.B libprgm
+is a POSIX C99 library for managing plain project directories without dotfiles or metadata bloat.
+All state is stored through extended attributes.
+.PP
+A typical program creates a
+.B prgm_ctx_t
+bound to a root directory or named instance, optionally loads shared-object plugins, and performs project or command operations against that context.
+.SH CONTEXTS & INSTANCES
+A
+.B prgm_ctx_t
+holds the active workspace root, the mutable operations vtable
+.RB ( prgm_ops_t ),
+and all loaded plugins.
+Use
+.BR prgm_ctx_open ()
+for an explicit directory,
+.BR prgm_ctx_open_instance ()
+for a named instance, or
+.BR prgm_ctx_new ()
+when plugins should be loaded before setting a root.
+Always release contexts with
+.BR prgm_ctx_free (),
+which unloads plugins in reverse load order.
+.PP
+Named instances map short names (such as
+.B work
+or
+.BR default )
+to canonicalized root paths stored in
+.B user.prgm.roots
+on
+.BR $HOME .
+While
+.BR prgm (1)
+automatically falls back from explicit flags to matching the current working directory and then to
+.BR default ,
+library callers bind a context explicitly with
+.BR prgm_ctx_open ()
+or
+.BR prgm_ctx_open_instance ().
+.SH MUTABLE VTABLE & PLUGINS
+Every
+.B prgm_ctx_t
+embeds a mutable
+.B prgm_ops_t
+table initialized to
+.BR prgm_ops_defaults ().
+Public calls such as
+.BR prgm_project_create ()
+and
+.BR prgm_project_remove ()
+dispatch through this table.
+Plugins can replace any operation outright or wrap the previous function pointer in
+.BR init ()
+and restore it in
+.BR fini ().
+.PP
+Shared-object plugins export a
+.B prgm_plugin_desc_t
+named
+.B prgm_plugin
+using
+.BR PRGM_PLUGIN_EXPORT .
+With
+.BR PRGM_LOAD_DEFAULT ,
+.BR prgm_plugin_load_dir ()
+skips failing plugins; with
+.BR PRGM_LOAD_STRICT ,
+it aborts on the first error and records a diagnostic message retrievable via
+.BR prgm_ctx_last_error ().
+.SH FILE METADATA
+.BR meta_save (),
+.BR meta_load (),
+and
+.BR meta_delete ()
+persist a 32-bit
+.B uint32_t
+per file using two extended attribute layers: a parent-directory LRU table mirrored onto the file itself. Parent-dir xattrs are limited to 256 entries
+
+Functions returning \fBint\fR return \fBPRGM_OK\fR (0) on success or a negative error code:
+.TP
+.B PRGM_ERR_EXISTS
+Target, plugin, or command name already exists.
+.TP
+.B PRGM_ERR_NOT_FOUND
+Target, instance, command, or plugin not found.
+.TP
+.B PRGM_ERR_INVALID
+Invalid argument, name format, or NULL vtable slot.
+.TP
+.B PRGM_ERR_IO
+Filesystem or extended-attribute I/O error.
+.TP
+.B PRGM_ERR_ARCHIVE
+Archive operation error.
+.TP
+.B PRGM_ERR_NOMEM
+Out of memory or path buffer exceeded.
+.TP
+.B PRGM_ERR_MODULE
+Error loading shared-object plugin or missing \fBprgm_plugin\fR symbol.
+.TP
+.B PRGM_ERR_ABI
+Plugin \fBabi_version\fR mismatch with \fBPRGM_ABI_VERSION\fR.
+.TP
+.B PRGM_ERR_ABORTED
+Operation aborted by a plugin wrapper.
+.SH EXAMPLES
+.SS Managing projects from C
+.PP
+.RS
+.nf
+#include <prgm.h>
+#include <stdio.h>
+
+int main(void) {
+    prgm_ctx_t *ctx = prgm_ctx_open_instance("work");
+    if (!ctx) return 1;
+
+    if (prgm_project_create(ctx, "myapp") == PRGM_OK) {
+        char path[4096];
+        if (prgm_project_resolve(ctx, "myapp", path, sizeof(path)) == PRGM_OK)
+            printf("created: %s\\n", path);
+    }
+
+    prgm_ctx_free(ctx);
+    return 0;
+}
+.fi
+.RE
+.SS Wrapping project creation in a plugin
+.PP
+.RS
+.nf
+#include <prgm.h>
+#include <string.h>
+
+static int (*prev_create)(prgm_ctx_t *, const char *);
+
+static int guarded_create(prgm_ctx_t *ctx, const char *name) {
+    if (strpbrk(name, "<>:\\"|?*"))
+        return PRGM_ERR_ABORTED;
+    return prev_create(ctx, name);
+}
+
+static int guard_init(prgm_ctx_t *ctx) {
+    prgm_ops_t *ops = prgm_ctx_ops(ctx);
+    prev_create = ops->project_create;
+    ops->project_create = guarded_create;
+    return PRGM_OK;
+}
+
+static void guard_fini(prgm_ctx_t *ctx) {
+    prgm_ops_t *ops = prgm_ctx_ops(ctx);
+    if (ops && ops->project_create == guarded_create)
+        ops->project_create = prev_create;
+}
+
+PRGM_PLUGIN_EXPORT({
+    PRGM_PLUGIN_HEADER,
+    .name    = "guard",
+    .version = "0.1.0",
+    .summary = "reject unsafe characters in project names",
+    .author  = "prgm contributors",
+    .license = "MIT",
+    .init    = guard_init,
+    .fini    = guard_fini,
+});
+.fi
+.RE
+.SS Storing per-file metadata
+.PP
+.RS
+.nf
+uint32_t flags = (1u << 0);
+if (meta_save("notes.txt", flags) == 0) {
+    uint32_t loaded = 0;
+    if (meta_load("notes.txt", &loaded))
+        printf("flags: 0x%08x\\n", loaded);
+}
+.fi
+.RE
+.SH SEE ALSO
+.BR prgm (1)
