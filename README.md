@@ -2,6 +2,17 @@
 
 A minimal, fast project workspace manager intended for basic file tracking. It manages project directories inside named instances or filesystem roots and is extendable via shared-object plugins.
 
+## Installing
+Those on Fedora (and adjacent) can use my Copr repo to install the compiled binary directly:
+
+```bash
+# If you weren't using Copr before
+dnf install dnf-plugins-core
+
+dnf copr enable autkuc/unpatched
+dnf install prgm
+```
+
 ## Building & Installing
 
 ```bash
