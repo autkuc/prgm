@@ -327,8 +327,14 @@ static int cmd_unpack(prgm_ctx_t *ctx, int c, char **v, void *ud) {
 }
 
 static const prgm_cmd_t archive_cmds[] = {
-    { "pack",   "pack <name> <file>",   "archive a project",       cmd_pack,   NULL, PRGM_CMD_NONE },
-    { "unpack", "unpack <file> [name]", "extract project archive", cmd_unpack, NULL, PRGM_CMD_NONE },
+    {
+        "pack", "pack <name> <file>", "archive a project", cmd_pack, NULL, PRGM_CMD_NONE,
+        "Pack project <name> into archive <file>."
+    },
+    {
+        "unpack", "unpack <file> [name]", "extract project archive", cmd_unpack, NULL, PRGM_CMD_NONE,
+        "Extract archive <file> into a new project (defaults to archive basename)."
+    },
 };
 
 PRGM_PLUGIN_EXPORT({

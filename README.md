@@ -70,7 +70,7 @@ static int my_cmd(prgm_ctx_t *ctx, int argc, char **argv, void *ud) {
 }
 
 static const prgm_cmd_t cmds[] = {
-    { "hello", "hello", "say hello", my_cmd, NULL, PRGM_CMD_NONE }
+    { "hello", "hello", "say hello", my_cmd, NULL, PRGM_CMD_NONE, NULL }
 };
 
 PRGM_PLUGIN_EXPORT({
@@ -99,6 +99,5 @@ prgm -i dev resolve myapp
 sudo cp myplugin.so /usr/local/lib/prgm/plugins/
 prgm plugin list
 ```
-
 
 See `man 1 prgm` and `man 3 libprgm` for full CLI and C API references.

@@ -150,6 +150,18 @@ skips failing plugins; with
 .BR PRGM_LOAD_STRICT ,
 it aborts on the first error and records a diagnostic message retrievable via
 .BR prgm_ctx_last_error ().
+Commands are registered via
+.B prgm_cmd_t
+entries specifying
+.BR name ,
+.BR usage ,
+.BR summary ,
+.BR description ,
+.BR handler ,
+.BR userdata ,
+and
+.BR flags
+.RB ( PRGM_CMD_NONE " or " PRGM_CMD_NO_CTX ).
 .SH FILE METADATA
 .BR meta_save (),
 .BR meta_load (),
@@ -157,8 +169,8 @@ and
 .BR meta_delete ()
 persist a 32-bit
 .B uint32_t
-per file using two extended attribute layers: a parent-directory LRU table mirrored onto the file itself. Parent-dir xattrs are limited to 256 entries
-
+per file using two extended attribute layers: a parent-directory LRU table mirrored onto the file itself. Parent-dir xattrs are limited to 256 entries.
+.SH ERRORS
 Functions returning \fBint\fR return \fBPRGM_OK\fR (0) on success or a negative error code:
 .TP
 .B PRGM_ERR_EXISTS

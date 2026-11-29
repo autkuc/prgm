@@ -1,4 +1,4 @@
-# Archive plugin for prgm (ABI v2)
+# Archive plugin for prgm (ABI v3)
 
 Adds `pack` and `unpack` commands to `prgm` using `libarchive`.
 

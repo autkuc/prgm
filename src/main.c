@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "internal.h"
+#include <ctype.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,13 +36,67 @@ static int cmd_list(prgm_ctx_t *c, int ac, char **av, void *u) {
     return PRGM_OK;
 }
 
+static size_t edit_dist(const char *a, const char *b) {
+    size_t la = strlen(a), lb = strlen(b);
+    if (la > 64 || lb > 64) return 65;
+    size_t d[65][65];
+    for (size_t i = 0; i <= la; i++) d[i][0] = i;
+    for (size_t j = 0; j <= lb; j++) d[0][j] = j;
+    for (size_t i = 1; i <= la; i++) {
+        for (size_t j = 1; j <= lb; j++) {
+            int ca = tolower((unsigned char)a[i - 1]);
+            int cb = tolower((unsigned char)b[j - 1]);
+            size_t cost = (ca != cb);
+            size_t m = d[i - 1][j] + 1;
+            if (d[i][j - 1] + 1 < m) m = d[i][j - 1] + 1;
+            if (d[i - 1][j - 1] + cost < m) m = d[i - 1][j - 1] + cost;
+            if (i > 1 && j > 1 &&
+                ca == tolower((unsigned char)b[j - 2]) &&
+                tolower((unsigned char)a[i - 2]) == cb &&
+                d[i - 2][j - 2] + 1 < m)
+                m = d[i - 2][j - 2] + 1;
+            d[i][j] = m;
+        }
+    }
+    return d[la][lb];
+}
+
+static const char *suggest_from(const char *input, const char *const *cands, size_t n) {
+    const char *best = NULL;
+    size_t best_d = 65;
+    for (size_t i = 0; i < n; i++) {
+        size_t len = strlen(cands[i]);
+        size_t max_d = len <= 3 ? 1 : (len <= 6 ? 2 : 3);
+        size_t d = edit_dist(input, cands[i]);
+        if (d <= max_d && d < best_d) {
+            best_d = d;
+            best = cands[i];
+        }
+    }
+    return best;
+}
+
+static const char *suggest_cmd(const prgm_ctx_t *ctx, const char *input) {
+    const char *names[128];
+    size_t n = prgm_cmd_count(ctx);
+    if (n > 128) n = 128;
+    for (size_t i = 0; i < n; i++) names[i] = prgm_cmd_at(ctx, i)->name;
+    return suggest_from(input, names, n);
+}
+
+static void unknown_item(const char *kind, const char *input, const char *hint) {
+    fprintf(stderr, "prgm: unknown %s '%s'\n", kind, input);
+    if (hint) fprintf(stderr, "did you mean '%s'?\n", hint);
+}
+
 static int cmd_instance(prgm_ctx_t *c, int argc, char **argv, void *u) {
     (void)c; (void)u;
     if (argc < 1) return PRGM_ERR_INVALID;
     const char *sub = argv[0];
-    if (!strcmp(sub, "add") && argc == 3) return prgm_instance_register(argv[1], argv[2]);
-    if (!strcmp(sub, "rm") && argc == 2)  return prgm_instance_unregister(argv[1]);
-    if (!strcmp(sub, "list") && argc == 1) {
+    if (!strcmp(sub, "add"))  return argc == 3 ? prgm_instance_register(argv[1], argv[2]) : PRGM_ERR_INVALID;
+    if (!strcmp(sub, "rm"))   return argc == 2 ? prgm_instance_unregister(argv[1]) : PRGM_ERR_INVALID;
+    if (!strcmp(sub, "list")) {
+        if (argc != 1) return PRGM_ERR_INVALID;
         prgm_instance_t *it = NULL; size_t count = 0;
         int err = prgm_instance_list(&it, &count);
         if (err != PRGM_OK) return err;
@@ -49,6 +104,8 @@ static int cmd_instance(prgm_ctx_t *c, int argc, char **argv, void *u) {
         prgm_instance_list_free(it, count);
         return PRGM_OK;
     }
+    static const char *const subs[] = {"add", "rm", "list"};
+    unknown_item("subcommand", sub, suggest_from(sub, subs, 3));
     return PRGM_ERR_INVALID;
 }
 
@@ -65,7 +122,8 @@ static int cmd_plugin(prgm_ctx_t *c, int argc, char **argv, void *u) {
         }
         return PRGM_OK;
     }
-    if (!strcmp(argv[0], "info") && argc >= 2) {
+    if (!strcmp(argv[0], "info")) {
+        if (argc < 2) return PRGM_ERR_INVALID;
         const prgm_plugin_desc_t *d = prgm_plugin_find(c, argv[1]);
         if (!d) { fprintf(stderr, "prgm: plugin '%s' not found\n", argv[1]); return PRGM_ERR_NOT_FOUND; }
         printf("Name:    %s\nVersion: %s\n", d->name, d->version ? d->version : "-");
@@ -74,6 +132,8 @@ static int cmd_plugin(prgm_ctx_t *c, int argc, char **argv, void *u) {
         if (d->summary) printf("Summary: %s\n", d->summary);
         return PRGM_OK;
     }
+    static const char *const subs[] = {"list", "info"};
+    unknown_item("subcommand", argv[0], suggest_from(argv[0], subs, 2));
     return PRGM_ERR_INVALID;
 }
 
@@ -83,10 +143,10 @@ static void print_usage(FILE *s, const prgm_ctx_t *ctx) {
         "options:\n"
         "  -i, --instance <name>       use named instance\n"
         "  -r, --root <path>           use explicit root directory\n"
-        "  -m, --plugin <path>         load a plugin\n"
-        "  -M, --plugin-dir <dir>      load plugins from directory\n"
+        "  -m, --plugin <path>         load a plugin (.so/.dylib/.dll); repeatable\n"
+        "  -M, --plugin-dir <dir>      load plugins from directory; repeatable\n"
         "      --no-plugins            skip auto-loading default plugin directories\n"
-        "  -v, --version               print version information\n"
+        "  -v, --version               print version and ABI version numbers\n"
         "  -h, --help                  show this help\n");
     for (size_t i = 0; i < ctx->plugin_count; i++) {
         const prgm_plugin_desc_t *d = &ctx->plugins[i].desc;
@@ -97,26 +157,59 @@ static void print_usage(FILE *s, const prgm_ctx_t *ctx) {
     }
 }
 
+static void print_cmd_help(const prgm_cmd_t *cmd) {
+    printf("usage: prgm %s\n", cmd->usage ? cmd->usage : cmd->name);
+    const char *desc = (cmd->description && *cmd->description) ? cmd->description : cmd->summary;
+    if (desc && *desc) printf("\n%s\n", desc);
+}
+
 static int cmd_help(prgm_ctx_t *c, int argc, char **argv, void *u) {
     (void)u;
     if (argc == 0) { print_usage(stdout, c); return PRGM_OK; }
     if (argc > 1) return PRGM_ERR_INVALID;
     const prgm_cmd_t *cmd = prgm_cmd_find(c, argv[0]);
-    if (!cmd) { fprintf(stderr, "prgm: unknown command '%s'\n", argv[0]); return PRGM_ERR_NOT_FOUND; }
-    printf("usage: prgm %s\n", cmd->usage ? cmd->usage : cmd->name);
-    if (cmd->summary) printf("%s\n", cmd->summary);
+    if (!cmd) { unknown_item("command", argv[0], suggest_cmd(c, argv[0])); return PRGM_ERR_NOT_FOUND; }
+    print_cmd_help(cmd);
     return PRGM_OK;
 }
 
 static int register_builtins(prgm_ctx_t *ctx) {
     static const prgm_cmd_t builtins[] = {
-        {"create",   "create <name>",                   "create a project",       cmd_create,   NULL, PRGM_CMD_NONE},
-        {"rm",       "rm <name>",                       "remove a project",       cmd_rm,       NULL, PRGM_CMD_NONE},
-        {"resolve",  "resolve <name>",                  "print project path",     cmd_resolve,  NULL, PRGM_CMD_NONE},
-        {"list",     "list",                            "list projects",          cmd_list,     NULL, PRGM_CMD_NONE},
-        {"instance", "instance <add <name> <path> | rm <name> | list>", "manage named instances", cmd_instance, NULL, PRGM_CMD_NO_CTX},
-        {"plugin",   "plugin <list|info> [args]",       "manage plugins",         cmd_plugin,   NULL, PRGM_CMD_NO_CTX},
-        {"help",     "help [command]",                  "display command help",   cmd_help,     NULL, PRGM_CMD_NO_CTX},
+        {
+            "create", "create <name>", "create a project", cmd_create, NULL, PRGM_CMD_NONE,
+            "Create a new project directory within the resolved workspace root."
+        },
+        {
+            "rm", "rm <name>", "remove a project", cmd_rm, NULL, PRGM_CMD_NONE,
+            "Recursively delete a project directory within the workspace root."
+        },
+        {
+            "resolve", "resolve <name>", "print project path", cmd_resolve, NULL, PRGM_CMD_NONE,
+            "Print the absolute filesystem path for the given project."
+        },
+        {
+            "list", "list", "list projects", cmd_list, NULL, PRGM_CMD_NONE,
+            "List all project directories under the active workspace root."
+        },
+        {
+            "instance", "instance <add|rm|list> [args]", "manage named instances", cmd_instance, NULL, PRGM_CMD_NO_CTX,
+            "Manage named instances stored in user.prgm.roots on $HOME.\n\n"
+            "subcommands:\n"
+            "  add <name> <path>  register instance (use 'default' for fallback root)\n"
+            "  rm <name>          unregister instance\n"
+            "  list               list registered instances and target paths"
+        },
+        {
+            "plugin", "plugin <list|info> [name]", "manage plugins", cmd_plugin, NULL, PRGM_CMD_NO_CTX,
+            "Inspect loaded shared-object plugins.\n\n"
+            "subcommands:\n"
+            "  list               list loaded plugins, versions, and summaries\n"
+            "  info <name>        display metadata for a loaded plugin"
+        },
+        {
+            "help", "help [command]", "display command help", cmd_help, NULL, PRGM_CMD_NO_CTX,
+            "Display general usage or help for a specific command."
+        },
     };
     static const prgm_plugin_desc_t core_plugin = {
         PRGM_PLUGIN_HEADER, .name = "core",
@@ -187,7 +280,13 @@ int main(int argc, char **argv) {
         else if (!strcmp(o, "-v") || !strcmp(o, "--version")) {
             printf("prgm %d.%d.%d (abi %u)\n", PRGM_VERSION_MAJOR, PRGM_VERSION_MINOR, PRGM_VERSION_PATCH, prgm_abi_version());
             return 0;
-        } else { fprintf(stderr, "prgm: unknown option '%s'\n", o); return 1; }
+        } else {
+            static const char *const opts[] = {
+                "--instance", "--root", "--plugin", "--plugin-dir", "--no-plugins", "--version", "--help"
+            };
+            unknown_item("option", o, suggest_from(o, opts, 7));
+            return 1;
+        }
         i++;
     }
 
@@ -217,13 +316,16 @@ int main(int argc, char **argv) {
 
     const char *cmd_name = argv[i++];
     const prgm_cmd_t *cmd = prgm_cmd_find(ctx, cmd_name);
-    if (!cmd) { fprintf(stderr, "prgm: unknown command '%s'\n", cmd_name); prgm_ctx_free(ctx); return 1; }
+    if (!cmd) {
+        unknown_item("command", cmd_name, suggest_cmd(ctx, cmd_name));
+        prgm_ctx_free(ctx);
+        return 1;
+    }
 
     int sub_c = argc - i;
     char **sub_v = argv + i;
     if (sub_c >= 1 && (!strcmp(sub_v[0], "--help") || !strcmp(sub_v[0], "-h"))) {
-        printf("usage: prgm %s\n", cmd->usage ? cmd->usage : cmd->name);
-        if (cmd->summary) printf("%s\n", cmd->summary);
+        print_cmd_help(cmd);
         prgm_ctx_free(ctx);
         return 0;
     }

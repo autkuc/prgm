@@ -15,8 +15,8 @@ prgm \- project workspace manager
 [\fB\-v\fR | \fB\-\-version\fR]
 .SH DESCRIPTION
 .B prgm
-is a minimal, fast project workspace manager intented for basic file tracking.
-It manages project directories inside named instances or filesystem roots, and is easily extendable with plugins. 
+is a minimal, fast project workspace manager intended for basic file tracking.
+It manages project directories inside named instances or filesystem roots, and is easily extendable with plugins.
 .SH OPTIONS
 .TP
 \fB\-i\fR, \fB\-\-instance\fR \fIname\fR
@@ -80,7 +80,8 @@ List all loaded plugins, their versions, and summaries.
 Display metadata for a loaded plugin.
 .TP
 .BI help " [command]"
-Display general usage or help for a specific command.
+Display general usage or help for a specific command (equivalent to
+.BI prgm " command " \-h\fR).
 .SH FILES
 .TP
 .I /usr/local/lib/prgm/plugins/ \fR(or \fI/usr/local/lib64/prgm/plugins/\fR)
@@ -101,7 +102,7 @@ static int my_cmd(prgm_ctx_t *ctx, int argc, char **argv, void *ud) {
 }
 
 static const prgm_cmd_t cmds[] = {
-    { "hello", "hello", "say hello", my_cmd, NULL, PRGM_CMD_NONE }
+    { "hello", "hello", "say hello", my_cmd, NULL, PRGM_CMD_NONE, NULL }
 };
 
 PRGM_PLUGIN_EXPORT({

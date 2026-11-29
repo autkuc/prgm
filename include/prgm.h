@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define PRGM_ABI_VERSION   2u
+#define PRGM_ABI_VERSION   3u
 #define PRGM_VERSION_MAJOR 0
 #define PRGM_VERSION_MINOR 1
 #define PRGM_VERSION_PATCH 0
@@ -83,6 +83,7 @@ typedef struct {
     prgm_cmd_fn handler;
     void *userdata;
     unsigned int flags;
+    const char *description;
 } prgm_cmd_t;
 
 

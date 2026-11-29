@@ -255,8 +255,14 @@ static void wincomp_fini(prgm_ctx_t *ctx) {
 }
 
 static const prgm_cmd_t wincomp_cmds[] = {
-    { "winpath", "winpath <name>", "print Windows backslash project path", cmd_winpath, NULL, PRGM_CMD_NONE },
-    { "open",    "open <name>",    "open project in Windows Explorer",     cmd_open,    NULL, PRGM_CMD_NONE },
+    {
+        "winpath", "winpath <name>", "print Windows backslash project path", cmd_winpath, NULL, PRGM_CMD_NONE,
+        "Resolve project <name> and print its Windows backslash path."
+    },
+    {
+        "open", "open <name>", "open project in Windows Explorer", cmd_open, NULL, PRGM_CMD_NONE,
+        "Open project <name> in Windows Explorer."
+    },
 };
 
 PRGM_PLUGIN_EXPORT({

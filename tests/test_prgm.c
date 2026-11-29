@@ -695,6 +695,78 @@ static void test_plugin_v2_system(const char *cli_bin) {
     rm_rf(tmpdir);
 }
 
+static int run_cli_capture(const char *cli_bin, char *const argv[], char *out, size_t out_sz, int capture_stderr) {
+    int pfd[2];
+    assert(pipe(pfd) == 0);
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        close(pfd[0]);
+        dup2(pfd[1], capture_stderr ? STDERR_FILENO : STDOUT_FILENO);
+        freopen("/dev/null", "w", capture_stderr ? stdout : stderr);
+        close(pfd[1]);
+        execv(cli_bin, argv);
+        _exit(127);
+    }
+    close(pfd[1]);
+    size_t pos = 0;
+    ssize_t r;
+    while (pos + 1 < out_sz && (r = read(pfd[0], out + pos, out_sz - 1 - pos)) > 0)
+        pos += (size_t)r;
+    out[pos] = '\0';
+    close(pfd[0]);
+    int status = 0;
+    assert(waitpid(pid, &status, 0) == pid);
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static void test_help_and_autocorrect(const char *cli_bin, const char *sample_so) {
+    char buf[4096];
+
+    char *help_create[] = { (char *)cli_bin, "--no-plugins", "help", "create", NULL };
+    assert(run_cli_capture(cli_bin, help_create, buf, sizeof(buf), 0) == 0);
+    assert(strstr(buf, "usage: prgm create <name>") != NULL);
+    assert(strstr(buf, "Create a new project directory within the resolved workspace root.") != NULL);
+
+    char *inst_help[] = { (char *)cli_bin, "--no-plugins", "instance", "--help", NULL };
+    assert(run_cli_capture(cli_bin, inst_help, buf, sizeof(buf), 0) == 0);
+    assert(strstr(buf, "subcommands:") != NULL);
+    assert(strstr(buf, "add <name> <path>") != NULL);
+
+    char *mod_help[] = { (char *)cli_bin, "--no-plugins", "-m", (char *)sample_so, "hello", "-h", NULL };
+    assert(run_cli_capture(cli_bin, mod_help, buf, sizeof(buf), 0) == 0);
+    assert(strstr(buf, "usage: prgm hello [args...]") != NULL);
+    assert(strstr(buf, "sample module command") != NULL);
+
+    char *typo_cmd[] = { (char *)cli_bin, "--no-plugins", "crate", NULL };
+    assert(run_cli_capture(cli_bin, typo_cmd, buf, sizeof(buf), 1) != 0);
+    assert(strstr(buf, "did you mean 'create'?") != NULL);
+
+    char *typo_transp[] = { (char *)cli_bin, "--no-plugins", "lsit", NULL };
+    assert(run_cli_capture(cli_bin, typo_transp, buf, sizeof(buf), 1) != 0);
+    assert(strstr(buf, "did you mean 'list'?") != NULL);
+
+    char *typo_short[] = { (char *)cli_bin, "--no-plugins", "mr", NULL };
+    assert(run_cli_capture(cli_bin, typo_short, buf, sizeof(buf), 1) != 0);
+    assert(strstr(buf, "did you mean 'rm'?") != NULL);
+
+    char *typo_help[] = { (char *)cli_bin, "--no-plugins", "help", "hlep", NULL };
+    assert(run_cli_capture(cli_bin, typo_help, buf, sizeof(buf), 1) != 0);
+    assert(strstr(buf, "did you mean 'help'?") != NULL);
+
+    char *typo_sub[] = { (char *)cli_bin, "--no-plugins", "instance", "ad", NULL };
+    assert(run_cli_capture(cli_bin, typo_sub, buf, sizeof(buf), 1) != 0);
+    assert(strstr(buf, "did you mean 'add'?") != NULL);
+
+    char *typo_opt[] = { (char *)cli_bin, "--no-plugins", "--hlp", NULL };
+    assert(run_cli_capture(cli_bin, typo_opt, buf, sizeof(buf), 1) != 0);
+    assert(strstr(buf, "did you mean '--help'?") != NULL);
+
+    char *no_match[] = { (char *)cli_bin, "--no-plugins", "zzzzzzzz", NULL };
+    assert(run_cli_capture(cli_bin, no_match, buf, sizeof(buf), 1) != 0);
+    assert(strstr(buf, "did you mean") == NULL);
+}
+
 int main(int argc, char **argv) {
     assert(argc >= 4);
     test_crud();
@@ -705,6 +777,7 @@ int main(int argc, char **argv) {
     test_dropin_plugin_folder(argv[1], argv[3]);
     test_meta(argv[3]);
     test_plugin_v2_system(argv[3]);
+    test_help_and_autocorrect(argv[3], argv[1]);
     if (argc >= 5)
         test_archive_module(argv[4]);
     return 0;

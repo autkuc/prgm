@@ -39,7 +39,7 @@ static void sample_fini(prgm_ctx_t *ctx) {
 }
 
 static const prgm_cmd_t sample_cmds[] = {
-    { "hello", "hello [args...]", "sample module command", cmd_hello, NULL, PRGM_CMD_NO_CTX }
+    { "hello", "hello [args...]", "sample module command", cmd_hello, NULL, PRGM_CMD_NO_CTX, NULL }
 };
 
 PRGM_PLUGIN_EXPORT({
