@@ -241,12 +241,16 @@ static void test_modules(const char *sample_so, const char *bad_abi_so, const ch
     char test_root[] = "/tmp/prgm_mod_root_XXXXXX";
     assert(mkdtemp(test_root) != NULL);
 
+    char abs_sample[4096], abs_bad_abi[4096];
+    assert(realpath(sample_so, abs_sample) != NULL);
+    assert(realpath(bad_abi_so, abs_bad_abi) != NULL);
+
     /* Direct module load + ABI check + duplicate check */
     prgm_ctx_t *ctx = prgm_ctx_open(test_root);
     assert(ctx != NULL);
-    assert(prgm_plugin_load(ctx, bad_abi_so, PRGM_LOAD_STRICT) == PRGM_ERR_ABI);
-    assert(prgm_plugin_load(ctx, sample_so, PRGM_LOAD_STRICT) == PRGM_OK);
-    assert(prgm_plugin_load(ctx, sample_so, PRGM_LOAD_STRICT) == PRGM_ERR_EXISTS);
+    assert(prgm_plugin_load(ctx, abs_bad_abi, PRGM_LOAD_STRICT) == PRGM_ERR_ABI);
+    assert(prgm_plugin_load(ctx, abs_sample, PRGM_LOAD_STRICT) == PRGM_OK);
+    assert(prgm_plugin_load(ctx, abs_sample, PRGM_LOAD_STRICT) == PRGM_ERR_EXISTS);
     assert(prgm_plugin_find(ctx, "sample") != NULL);
 
     /* Module registered command & hook */
@@ -262,8 +266,6 @@ static void test_modules(const char *sample_so, const char *bad_abi_so, const ch
     prgm_ctx_free(ctx);
 
     /* Drop-in directory loading via symlink */
-    char abs_sample[4096];
-    assert(realpath(sample_so, abs_sample) != NULL);
     char mod_dir[] = "/tmp/prgm_mod_dir_XXXXXX";
     assert(mkdtemp(mod_dir) != NULL);
     char link_path[4096];
@@ -736,7 +738,9 @@ static void test_help_and_autocorrect(const char *cli_bin, const char *sample_so
     assert(strstr(buf, "subcommands:") != NULL);
     assert(strstr(buf, "add <name> <path>") != NULL);
 
-    char *mod_help[] = { (char *)cli_bin, "--no-plugins", "-m", (char *)sample_so, "hello", "-h", NULL };
+    char abs_sample[4096];
+    assert(realpath(sample_so, abs_sample) != NULL);
+    char *mod_help[] = { (char *)cli_bin, "--no-plugins", "-m", abs_sample, "hello", "-h", NULL };
     assert(run_cli_capture(cli_bin, mod_help, buf, sizeof(buf), 0) == 0);
     assert(strstr(buf, "usage: prgm hello [args...]") != NULL);
     assert(strstr(buf, "sample module command") != NULL);
