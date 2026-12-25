@@ -1,4 +1,4 @@
-.TH PRGM 1 "November 2026" "prgm 0.1.0" "User Commands"
+.TH PRGM 1 "December 2026" "prgm @VERSION@" "User Commands"
 .SH NAME
 prgm \- project workspace manager
 .SH SYNOPSIS

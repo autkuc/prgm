@@ -1,4 +1,4 @@
-.TH LIBPRGM 3 "November 2026" "libprgm 0.1.0" "Library Functions Manual"
+.TH LIBPRGM 3 "December 2026" "libprgm @VERSION@" "Library Functions Manual"
 .SH NAME
 libprgm \- plain project workspace, instance, and plugin management library
 .SH SYNOPSIS

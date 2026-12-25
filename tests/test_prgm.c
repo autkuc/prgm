@@ -554,6 +554,9 @@ static void test_meta(const char *cli_bin) {
 #ifndef PRGM_INCLUDE_DIR
 #define PRGM_INCLUDE_DIR "include"
 #endif
+#ifndef PRGM_BUILD_INCLUDE_DIR
+#define PRGM_BUILD_INCLUDE_DIR "."
+#endif
 
 static void compile_so(const char *c_code, const char *out_so) {
     char src_path[4096];
@@ -564,7 +567,7 @@ static void compile_so(const char *c_code, const char *out_so) {
     fclose(f);
 
     char cmd[4096 * 2];
-    snprintf(cmd, sizeof(cmd), "cc -std=c99 -shared -fPIC -I'%s' -I../include -Iinclude -o '%s' '%s'", PRGM_INCLUDE_DIR, out_so, src_path);
+    snprintf(cmd, sizeof(cmd), "cc -std=c99 -shared -fPIC -I'%s' -I'%s' -I../include -Iinclude -o '%s' '%s'", PRGM_BUILD_INCLUDE_DIR, PRGM_INCLUDE_DIR, out_so, src_path);
     assert(system(cmd) == 0);
     unlink(src_path);
 }
